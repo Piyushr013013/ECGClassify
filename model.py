@@ -6,8 +6,8 @@ import torch, torch.nn as nn
 class ResBlock(nn.Module):
     def __init__(self, a: int, b: int):
         super().__init__()
-        self.f = nn.Sequential(nn.Conv1d(a, b, 7, 2, 3, bias=False), nn.BatchNorm1d(b), nn.ReLU(), nn.Conv1d(b, b, 7, 1, 3, bias=False), nn.BatchNorm1d(b))
-        self.s = nn.Sequential(nn.Conv1d(a, b, 1, 2, bias=False), nn.BatchNorm1d(b))
+        self.f = nn.Sequential(nn.Conv1d(a, b, 7, 2, 3), nn.BatchNorm1d(b), nn.ReLU(), nn.Conv1d(b, b, 7, 1, 3), nn.BatchNorm1d(b))
+        self.s = nn.Sequential(nn.Conv1d(a, b, 1, 2), nn.BatchNorm1d(b))
     def forward(self, x): return torch.relu(self.f(x) + self.s(x))
 
 
@@ -38,7 +38,7 @@ MODELS = {
         nn.Conv1d(32, 64, 5, padding=2), nn.BatchNorm1d(64), nn.ReLU(), nn.MaxPool1d(4),
         nn.AdaptiveAvgPool1d(1), nn.Flatten(), nn.Linear(64, 5)),
     "ResNet1D": lambda: nn.Sequential(
-        nn.Conv1d(12, 32, 15, 2, 7, bias=False), nn.BatchNorm1d(32), nn.ReLU(),
+        nn.Conv1d(12, 32, 15, 2, 7), nn.BatchNorm1d(32), nn.ReLU(),
         ResBlock(32, 64), ResBlock(64, 128), nn.AdaptiveAvgPool1d(1), nn.Flatten(), nn.Linear(128, 5)),
     "CNNBiGRU": CNNBiGRU,
     "CNNTransformer": CNNTransformer,
