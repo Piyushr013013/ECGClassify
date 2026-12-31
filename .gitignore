@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Data & Artifacts
+data/
+results/
+*.pt
+*.pth
+*.npy
+*.npz
+*.csv
+*.zip
+*.tar.gz
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
