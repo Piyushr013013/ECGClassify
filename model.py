@@ -3,7 +3,7 @@ import torch.nn as nn
 
 
 class SimpleCNN1D(nn.Module):
-    def __init__(self, in_channels: int = 12, num_classes: int = 5):
+    def __init__(self, in_channels=12, num_classes=5):
         super().__init__()
         self.features = nn.Sequential(
             nn.Conv1d(in_channels, 32, kernel_size=7, padding=3),
@@ -22,12 +22,12 @@ class SimpleCNN1D(nn.Module):
             nn.Linear(64, num_classes),
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x):
         return self.classifier(self.features(x))
 
 
 class ResBlock(nn.Module):
-    def __init__(self, in_channels: int, out_channels: int):
+    def __init__(self, in_channels, out_channels):
         super().__init__()
         self.conv_block = nn.Sequential(
             nn.Conv1d(in_channels, out_channels, kernel_size=7, stride=2, padding=3),
@@ -41,12 +41,12 @@ class ResBlock(nn.Module):
             nn.BatchNorm1d(out_channels),
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x):
         return torch.relu(self.conv_block(x) + self.shortcut(x))
 
 
 class ResNet1D(nn.Module):
-    def __init__(self, in_channels: int = 12, num_classes: int = 5):
+    def __init__(self, in_channels=12, num_classes=5):
         super().__init__()
         self.stem = nn.Sequential(
             nn.Conv1d(in_channels, 32, kernel_size=15, stride=2, padding=7),
@@ -62,7 +62,7 @@ class ResNet1D(nn.Module):
             nn.Linear(128, num_classes),
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x):
         x = self.stem(x)
         x = self.block1(x)
         x = self.block2(x)
@@ -70,7 +70,7 @@ class ResNet1D(nn.Module):
 
 
 class CNNBiGRU(nn.Module):
-    def __init__(self, in_channels: int = 12, num_classes: int = 5):
+    def __init__(self, in_channels=12, num_classes=5):
         super().__init__()
         self.cnn = nn.Sequential(
             nn.Conv1d(in_channels, 32, kernel_size=7, stride=2, padding=3),
@@ -86,14 +86,14 @@ class CNNBiGRU(nn.Module):
             nn.Linear(128, num_classes),
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x):
         features = self.cnn(x).transpose(1, 2)
         seq_out, _ = self.gru(features)
         return self.classifier(seq_out.mean(dim=1))
 
 
 class CNNTransformer(nn.Module):
-    def __init__(self, in_channels: int = 12, num_classes: int = 5):
+    def __init__(self, in_channels=12, num_classes=5):
         super().__init__()
         self.cnn = nn.Sequential(
             nn.Conv1d(in_channels, 64, kernel_size=15, stride=4, padding=7),
@@ -115,7 +115,7 @@ class CNNTransformer(nn.Module):
             nn.Linear(64, num_classes),
         )
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
+    def forward(self, x):
         tokens = self.cnn(x).transpose(1, 2)
         tokens = tokens + self.pos_embedding[:, : tokens.size(1)]
         encoded = self.encoder(tokens)

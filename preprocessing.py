@@ -9,9 +9,10 @@ import wfdb
 
 BASE_URL = "https://physionet.org/files/ptb-xl/1.0.3"
 CLASSES = ["NORM", "MI", "STTC", "CD", "HYP"]
+SAMPLE_FRAC = 0.15
 
 
-def fetch_signal(rel_path: str) -> np.ndarray:
+def fetch_signal(rel_path):
     record = wfdb.rdrecord(f"physionet://ptb-xl/1.0.3/{rel_path}")
     signal = np.nan_to_num(record.p_signal).T
     output = np.zeros((12, 1000), dtype=np.float32)
@@ -20,7 +21,7 @@ def fetch_signal(rel_path: str) -> np.ndarray:
     return output
 
 
-def main(sample_frac: float = 0.15) -> None:
+def main():
     data_dir = Path("data/ptb-xl")
     out_path = Path("data/processed/ptbxl.npz")
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -40,9 +41,8 @@ def main(sample_frac: float = 0.15) -> None:
     )
     df = df[df["superclass"].map(len) > 0]
 
-    # Stratified sampling across patient folds
     sampled_folds = [
-        group.sample(frac=sample_frac, random_state=42)
+        group.sample(frac=SAMPLE_FRAC, random_state=42)
         for _, group in df.groupby("strat_fold")
     ]
     df = pd.concat(sampled_folds)
@@ -65,7 +65,6 @@ def main(sample_frac: float = 0.15) -> None:
     test_mask = np.zeros(len(df), dtype=bool)
     test_mask[fold_10_idx[half:]] = True
 
-    # Standardize each lead using training-set statistics only
     mean = X[train_mask].mean(axis=(0, 2), keepdims=True)
     std = X[train_mask].std(axis=(0, 2), keepdims=True) + 1e-6
     X = (X - mean) / std
@@ -79,10 +78,7 @@ def main(sample_frac: float = 0.15) -> None:
         X_test=X[test_mask],
         y_test=y[test_mask],
     )
-    print(
-        f"Saved {out_path} ({sample_frac:.0%}) | "
-        f"Train: {X[train_mask].shape}, Val: {X[val_mask].shape}, Test: {X[test_mask].shape}"
-    )
+    print(f"Saved {out_path} | Train: {X[train_mask].shape}, Val: {X[val_mask].shape}, Test: {X[test_mask].shape}")
 
 
 if __name__ == "__main__":

@@ -8,8 +8,12 @@ from torch.utils.data import DataLoader, TensorDataset
 
 from model import MODELS
 
+EPOCHS = 20
+BATCH_SIZE = 64
+LR = 1e-3
 
-def compute_macro_auroc(y_true: np.ndarray, y_prob: np.ndarray) -> float:
+
+def compute_macro_auroc(y_true, y_prob):
     scores = []
     for i in range(y_true.shape[1]):
         if len(np.unique(y_true[:, i])) == 2:
@@ -17,7 +21,7 @@ def compute_macro_auroc(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     return float(np.mean(scores))
 
 
-def main(epochs: int = 20, batch_size: int = 64, lr: float = 1e-3) -> None:
+def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     data = dict(np.load("data/processed/ptbxl.npz"))
     Path("results").mkdir(exist_ok=True)
@@ -26,7 +30,7 @@ def main(epochs: int = 20, batch_size: int = 64, lr: float = 1e-3) -> None:
         torch.from_numpy(data["X_train"]),
         torch.from_numpy(data["y_train"]),
     )
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
+    train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
     X_val = torch.from_numpy(data["X_val"]).to(device)
     y_val = data["y_val"]
 
@@ -37,12 +41,12 @@ def main(epochs: int = 20, batch_size: int = 64, lr: float = 1e-3) -> None:
     for name, model_cls in MODELS.items():
         torch.manual_seed(42)
         model = model_cls().to(device)
-        optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
-        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=1e-4)
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=EPOCHS)
         criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
 
         best_val_auroc = 0.0
-        for _ in range(epochs):
+        for _ in range(EPOCHS):
             model.train()
             for x_batch, y_batch in train_loader:
                 x_batch = x_batch.to(device)

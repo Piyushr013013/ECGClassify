@@ -11,7 +11,7 @@ from model import MODELS
 CLASSES = ["NORM", "MI", "STTC", "CD", "HYP"]
 
 
-def score_predictions(name: str, y_true: np.ndarray, y_prob: np.ndarray) -> dict:
+def score_predictions(name, y_true, y_prob):
     per_class_auc = {
         cls: roc_auc_score(y_true[:, i], y_prob[:, i])
         for i, cls in enumerate(CLASSES)
@@ -32,7 +32,7 @@ def score_predictions(name: str, y_true: np.ndarray, y_prob: np.ndarray) -> dict
     }
 
 
-def save_roc_plot(y_true: np.ndarray, y_prob: np.ndarray, out_path: Path) -> None:
+def save_roc_plot(y_true, y_prob, out_path):
     plt.figure(figsize=(7, 5))
     for i, cls in enumerate(CLASSES):
         fpr, tpr, _ = roc_curve(y_true[:, i], y_prob[:, i])
@@ -50,7 +50,7 @@ def save_roc_plot(y_true: np.ndarray, y_prob: np.ndarray, out_path: Path) -> Non
     plt.close()
 
 
-def save_comparison_plot(df: pd.DataFrame, out_path: Path) -> None:
+def save_comparison_plot(df, out_path):
     x = np.arange(len(df))
     width = 0.35
 
@@ -68,7 +68,7 @@ def save_comparison_plot(df: pd.DataFrame, out_path: Path) -> None:
     plt.close()
 
 
-def main() -> None:
+def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     data = dict(np.load("data/processed/ptbxl.npz"))
     X_test = torch.from_numpy(data["X_test"]).to(device)
