@@ -10,7 +10,7 @@ from model import MODELS
 
 EPOCHS = 20
 BATCH_SIZE = 64
-LR = 1e-3
+LR = 0.001
 
 
 def compute_macro_auroc(y_true, y_prob):
@@ -41,7 +41,7 @@ def main():
     for name, model_cls in MODELS.items():
         torch.manual_seed(42)
         model = model_cls().to(device)
-        optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=1e-4)
+        optimizer = torch.optim.AdamW(model.parameters(), lr=LR, weight_decay=0.0001)
         scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=EPOCHS)
         criterion = nn.BCEWithLogitsLoss(pos_weight=pos_weight)
 

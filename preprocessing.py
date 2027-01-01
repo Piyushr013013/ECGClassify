@@ -66,7 +66,7 @@ def main():
     test_mask[fold_10_idx[half:]] = True
 
     mean = X[train_mask].mean(axis=(0, 2), keepdims=True)
-    std = X[train_mask].std(axis=(0, 2), keepdims=True) + 1e-6
+    std = X[train_mask].std(axis=(0, 2), keepdims=True) + 0.000001
     X = (X - mean) / std
 
     np.savez_compressed(
