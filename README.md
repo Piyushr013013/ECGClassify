@@ -12,10 +12,10 @@ The project uses the open-source **PTB-XL** dataset from PhysioNet and explores 
 **Dataset:** PTB-XL v1.0.3 (PhysioNet)
 
 - Full dataset: 21,799 clinical 12-lead ECGs from 18,869 patients
-- Benchmark split (15% stratified patient-fold subset):
-  - Training ECGs (folds 1–8): 2,562
-  - Validation ECGs (fold 9): 322
-  - Test ECGs (fold 10): 324
+- Benchmark split (15% stratified subset — 85% train / 10% val / 5% test):
+  - Training ECGs: 2,724
+  - Validation ECGs: 322
+  - Test ECGs (5%): 162
 - Signal dimensions: 12 leads × 1,000 samples (10 seconds at 100 Hz)
 - Number of classes: 5 (multi-label)
 
@@ -64,14 +64,15 @@ Model performance is evaluated on the held-out test fold (fold 10) using:
 
 ## Results
 
-Evaluated on 15% of PTB-XL (2,562 train / 322 val / 324 test, 20 epochs, CUDA):
+Evaluated on the 5% held-out test set (2,724 train / 322 val / 162 test, 20 epochs, Dropout 0.3 + Cosine LR, CUDA):
 
-| Model | Val AUROC | Test AUROC | Test PR-AUC | NORM | MI | STTC | CD | HYP |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| **ResNet1D** | 0.9166 | **0.8997** | **0.7669** | 0.9130 | 0.8452 | 0.9412 | 0.9072 | 0.8922 |
-| **CNNTransformer** | 0.9081 | **0.8822** | 0.7400 | 0.8931 | 0.8284 | 0.9355 | 0.8800 | 0.8739 |
-| **CNNBiGRU** | **0.9187** | 0.8766 | 0.7300 | 0.8967 | 0.8152 | 0.9348 | 0.8980 | 0.8382 |
-| **SimpleCNN1D** | 0.8956 | 0.8761 | 0.7108 | 0.8802 | 0.8252 | 0.9270 | 0.8819 | 0.8661 |
+| Model | Val AUROC | Test AUROC | Test PR-AUC | Label Acc | Macro F1 | NORM | MI | STTC | CD | HYP |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **ResNet1D** | **0.9243** | **0.9065** | **0.8137** | **84.1%** | **0.7119** | 0.9065 | 0.8689 | 0.9548 | 0.8941 | 0.9084 |
+| **Ensemble (All 4)** | — | **0.9048** | **0.8074** | **84.0%** | **0.7041** | 0.9014 | 0.8643 | **0.9663** | 0.8897 | 0.9021 |
+| **CNNTransformer** | 0.9153 | 0.8851 | 0.7703 | 81.9% | 0.6767 | 0.8842 | 0.8523 | 0.9541 | 0.8539 | 0.8812 |
+| **CNNBiGRU** | 0.9139 | 0.8734 | 0.7499 | 83.0% | 0.6914 | 0.8831 | 0.8174 | 0.9505 | 0.8520 | 0.8642 |
+| **SimpleCNN1D** | 0.8938 | 0.8648 | 0.7013 | 81.1% | 0.6590 | 0.8555 | 0.8242 | 0.9216 | 0.8762 | 0.8466 |
 
 ## Project Structure
 

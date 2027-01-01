@@ -35,7 +35,12 @@ def main(frac: float = 0.15) -> None:
     with ThreadPoolExecutor(max_workers=16) as ex:
         X = np.stack(list(ex.map(fetch_sig, df["filename_lr"])))
 
-    tr, va, te = df["strat_fold"].between(1, 8).values, (df["strat_fold"] == 9).values, (df["strat_fold"] == 10).values
+    # 85% train / 10% val / 5% test (split fold 10 in half)
+    f10 = np.where(df["strat_fold"].values == 10)[0]
+    half = len(f10) // 2
+    tr = df["strat_fold"].between(1, 8).values; tr[f10[:half]] = True
+    va = (df["strat_fold"] == 9).values
+    te = np.zeros(len(df), dtype=bool); te[f10[half:]] = True
     X = (X - X[tr].mean((0, 2), keepdims=True)) / (X[tr].std((0, 2), keepdims=True) + 1e-6)
     np.savez_compressed(out, X_train=X[tr], y_train=y[tr], X_val=X[va], y_val=y[va], X_test=X[te], y_test=y[te])
     print(f"Saved {out} ({frac:.0%}) | Train: {X[tr].shape}, Val: {X[va].shape}, Test: {X[te].shape}")

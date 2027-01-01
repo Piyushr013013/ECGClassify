@@ -1,4 +1,4 @@
-"""Train all 4 PyTorch ECG models and save best validation AUROC checkpoints."""
+"""Train all 4 PyTorch ECG models (with Dropout + Cosine LR) and save best checkpoints."""
 
 from pathlib import Path
 import numpy as np, torch, torch.nn as nn
@@ -22,12 +22,15 @@ def main(epochs: int = 20, batch_size: int = 64, lr: float = 1e-3) -> None:
     for name, fn in MODELS.items():
         torch.manual_seed(42)
         m = fn().to(dev)
-        opt, loss_fn = torch.optim.AdamW(m.parameters(), lr=lr, weight_decay=1e-4), nn.BCEWithLogitsLoss(pos_weight=pw)
+        opt = torch.optim.AdamW(m.parameters(), lr=lr, weight_decay=1e-4)
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
+        loss_fn = nn.BCEWithLogitsLoss(pos_weight=pw)
         best_v = 0.0
         for _ in range(epochs):
             m.train()
             for xb, yb in tr:
                 opt.zero_grad(); loss_fn(m(xb.to(dev)), yb.to(dev)).backward(); opt.step()
+            sched.step()
             m.eval()
             with torch.no_grad():
                 v = macro_auc(d["y_val"], torch.sigmoid(m(va_x)).cpu().numpy())
