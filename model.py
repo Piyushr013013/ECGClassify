@@ -1,45 +1,130 @@
-"""Compact PyTorch ECG architectures with Dropout: SimpleCNN1D, ResNet1D, CNNBiGRU, CNNTransformer."""
+import torch
+import torch.nn as nn
 
-import torch, torch.nn as nn
+
+class SimpleCNN1D(nn.Module):
+    def __init__(self, in_channels: int = 12, num_classes: int = 5):
+        super().__init__()
+        self.features = nn.Sequential(
+            nn.Conv1d(in_channels, 32, kernel_size=7, padding=3),
+            nn.BatchNorm1d(32),
+            nn.ReLU(),
+            nn.MaxPool1d(4),
+            nn.Conv1d(32, 64, kernel_size=5, padding=2),
+            nn.BatchNorm1d(64),
+            nn.ReLU(),
+            nn.MaxPool1d(4),
+        )
+        self.classifier = nn.Sequential(
+            nn.AdaptiveAvgPool1d(1),
+            nn.Flatten(),
+            nn.Dropout(0.3),
+            nn.Linear(64, num_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.classifier(self.features(x))
 
 
 class ResBlock(nn.Module):
-    def __init__(self, a: int, b: int):
+    def __init__(self, in_channels: int, out_channels: int):
         super().__init__()
-        self.f = nn.Sequential(nn.Conv1d(a, b, 7, 2, 3), nn.BatchNorm1d(b), nn.ReLU(), nn.Conv1d(b, b, 7, 1, 3), nn.BatchNorm1d(b))
-        self.s = nn.Sequential(nn.Conv1d(a, b, 1, 2), nn.BatchNorm1d(b))
-    def forward(self, x): return torch.relu(self.f(x) + self.s(x))
+        self.conv_block = nn.Sequential(
+            nn.Conv1d(in_channels, out_channels, kernel_size=7, stride=2, padding=3),
+            nn.BatchNorm1d(out_channels),
+            nn.ReLU(),
+            nn.Conv1d(out_channels, out_channels, kernel_size=7, stride=1, padding=3),
+            nn.BatchNorm1d(out_channels),
+        )
+        self.shortcut = nn.Sequential(
+            nn.Conv1d(in_channels, out_channels, kernel_size=1, stride=2),
+            nn.BatchNorm1d(out_channels),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return torch.relu(self.conv_block(x) + self.shortcut(x))
+
+
+class ResNet1D(nn.Module):
+    def __init__(self, in_channels: int = 12, num_classes: int = 5):
+        super().__init__()
+        self.stem = nn.Sequential(
+            nn.Conv1d(in_channels, 32, kernel_size=15, stride=2, padding=7),
+            nn.BatchNorm1d(32),
+            nn.ReLU(),
+        )
+        self.block1 = ResBlock(32, 64)
+        self.block2 = ResBlock(64, 128)
+        self.classifier = nn.Sequential(
+            nn.AdaptiveAvgPool1d(1),
+            nn.Flatten(),
+            nn.Dropout(0.3),
+            nn.Linear(128, num_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        x = self.stem(x)
+        x = self.block1(x)
+        x = self.block2(x)
+        return self.classifier(x)
 
 
 class CNNBiGRU(nn.Module):
-    def __init__(self):
+    def __init__(self, in_channels: int = 12, num_classes: int = 5):
         super().__init__()
-        self.c = nn.Sequential(nn.Conv1d(12, 32, 7, 2, 3), nn.ReLU(), nn.MaxPool1d(2), nn.Conv1d(32, 64, 5, 2, 2), nn.ReLU(), nn.MaxPool1d(2))
-        self.g = nn.GRU(64, 64, batch_first=True, bidirectional=True)
-        self.fc = nn.Sequential(nn.Dropout(0.3), nn.Linear(128, 5))
-    def forward(self, x): return self.fc(self.g(self.c(x).transpose(1, 2))[0].mean(1))
+        self.cnn = nn.Sequential(
+            nn.Conv1d(in_channels, 32, kernel_size=7, stride=2, padding=3),
+            nn.ReLU(),
+            nn.MaxPool1d(2),
+            nn.Conv1d(32, 64, kernel_size=5, stride=2, padding=2),
+            nn.ReLU(),
+            nn.MaxPool1d(2),
+        )
+        self.gru = nn.GRU(64, 64, batch_first=True, bidirectional=True)
+        self.classifier = nn.Sequential(
+            nn.Dropout(0.3),
+            nn.Linear(128, num_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        features = self.cnn(x).transpose(1, 2)
+        seq_out, _ = self.gru(features)
+        return self.classifier(seq_out.mean(dim=1))
 
 
 class CNNTransformer(nn.Module):
-    def __init__(self):
+    def __init__(self, in_channels: int = 12, num_classes: int = 5):
         super().__init__()
-        self.c = nn.Sequential(nn.Conv1d(12, 64, 15, 4, 7), nn.BatchNorm1d(64), nn.ReLU(), nn.MaxPool1d(4))
-        self.pos = nn.Parameter(torch.randn(1, 62, 64) * 0.02)
-        self.enc = nn.TransformerEncoder(nn.TransformerEncoderLayer(64, 4, 128, dropout=0.2, batch_first=True), num_layers=2)
-        self.fc = nn.Sequential(nn.Dropout(0.3), nn.Linear(64, 5))
-    def forward(self, x):
-        h = self.c(x).transpose(1, 2)
-        return self.fc(self.enc(h + self.pos[:, : h.size(1)]).mean(1))
+        self.cnn = nn.Sequential(
+            nn.Conv1d(in_channels, 64, kernel_size=15, stride=4, padding=7),
+            nn.BatchNorm1d(64),
+            nn.ReLU(),
+            nn.MaxPool1d(4),
+        )
+        self.pos_embedding = nn.Parameter(torch.randn(1, 62, 64) * 0.02)
+        encoder_layer = nn.TransformerEncoderLayer(
+            d_model=64,
+            nhead=4,
+            dim_feedforward=128,
+            dropout=0.2,
+            batch_first=True,
+        )
+        self.encoder = nn.TransformerEncoder(encoder_layer, num_layers=2)
+        self.classifier = nn.Sequential(
+            nn.Dropout(0.3),
+            nn.Linear(64, num_classes),
+        )
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        tokens = self.cnn(x).transpose(1, 2)
+        tokens = tokens + self.pos_embedding[:, : tokens.size(1)]
+        encoded = self.encoder(tokens)
+        return self.classifier(encoded.mean(dim=1))
 
 
 MODELS = {
-    "SimpleCNN1D": lambda: nn.Sequential(
-        nn.Conv1d(12, 32, 7, padding=3), nn.BatchNorm1d(32), nn.ReLU(), nn.MaxPool1d(4),
-        nn.Conv1d(32, 64, 5, padding=2), nn.BatchNorm1d(64), nn.ReLU(), nn.MaxPool1d(4),
-        nn.AdaptiveAvgPool1d(1), nn.Flatten(), nn.Dropout(0.3), nn.Linear(64, 5)),
-    "ResNet1D": lambda: nn.Sequential(
-        nn.Conv1d(12, 32, 15, 2, 7), nn.BatchNorm1d(32), nn.ReLU(),
-        ResBlock(32, 64), ResBlock(64, 128), nn.AdaptiveAvgPool1d(1), nn.Flatten(), nn.Dropout(0.3), nn.Linear(128, 5)),
+    "SimpleCNN1D": SimpleCNN1D,
+    "ResNet1D": ResNet1D,
     "CNNBiGRU": CNNBiGRU,
     "CNNTransformer": CNNTransformer,
 }

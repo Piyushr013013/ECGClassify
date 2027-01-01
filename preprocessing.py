@@ -1,49 +1,88 @@
-"""Download, clean, and split 15% of PhysioNet PTB-XL (100 Hz) into patient-level folds."""
-
-import ast, urllib.request
+import ast
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import numpy as np, pandas as pd, wfdb
 
-BASE = "https://physionet.org/files/ptb-xl/1.0.3"
+import numpy as np
+import pandas as pd
+import wfdb
+
+BASE_URL = "https://physionet.org/files/ptb-xl/1.0.3"
 CLASSES = ["NORM", "MI", "STTC", "CD", "HYP"]
 
 
-def fetch_sig(rel: str) -> np.ndarray:
-    sig = np.nan_to_num(wfdb.rdrecord(f"physionet://ptb-xl/1.0.3/{rel}").p_signal).T
-    out = np.zeros((12, 1000), dtype=np.float32)
-    out[:, : min(1000, sig.shape[1])] = sig[:, :1000]
-    return out
+def fetch_signal(rel_path: str) -> np.ndarray:
+    record = wfdb.rdrecord(f"physionet://ptb-xl/1.0.3/{rel_path}")
+    signal = np.nan_to_num(record.p_signal).T
+    output = np.zeros((12, 1000), dtype=np.float32)
+    length = min(1000, signal.shape[1])
+    output[:, :length] = signal[:, :length]
+    return output
 
 
-def main(frac: float = 0.15) -> None:
-    d, out = Path("data/ptb-xl"), Path("data/processed/ptbxl.npz")
-    d.mkdir(parents=True, exist_ok=True); out.parent.mkdir(parents=True, exist_ok=True)
-    for f in ("ptbxl_database.csv", "scp_statements.csv"):
-        if not (d / f).exists(): urllib.request.urlretrieve(f"{BASE}/{f}", d / f)
+def main(sample_frac: float = 0.15) -> None:
+    data_dir = Path("data/ptb-xl")
+    out_path = Path("data/processed/ptbxl.npz")
+    data_dir.mkdir(parents=True, exist_ok=True)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    df = pd.read_csv(d / "ptbxl_database.csv", index_col="ecg_id")
-    scp = pd.read_csv(d / "scp_statements.csv", index_col=0)
-    cmap = scp[scp["diagnostic"] == 1]["diagnostic_class"].to_dict()
-    df["lbl"] = df["scp_codes"].apply(lambda s: {cmap[k] for k in ast.literal_eval(s) if k in cmap})
-    df = df[df["lbl"].map(len) > 0]
+    for filename in ("ptbxl_database.csv", "scp_statements.csv"):
+        dest = data_dir / filename
+        if not dest.exists():
+            urllib.request.urlretrieve(f"{BASE_URL}/{filename}", dest)
 
-    # Stratified patient-fold sampling
-    df = pd.concat([g.sample(frac=frac, random_state=42) for _, g in df.groupby("strat_fold")])
-    y = np.array([[int(c in s) for c in CLASSES] for s in df["lbl"]], dtype=np.float32)
+    df = pd.read_csv(data_dir / "ptbxl_database.csv", index_col="ecg_id")
+    scp = pd.read_csv(data_dir / "scp_statements.csv", index_col=0)
+    code_to_class = scp[scp["diagnostic"] == 1]["diagnostic_class"].to_dict()
 
-    with ThreadPoolExecutor(max_workers=16) as ex:
-        X = np.stack(list(ex.map(fetch_sig, df["filename_lr"])))
+    df["superclass"] = df["scp_codes"].apply(
+        lambda text: {code_to_class[k] for k in ast.literal_eval(text) if k in code_to_class}
+    )
+    df = df[df["superclass"].map(len) > 0]
+
+    # Stratified sampling across patient folds
+    sampled_folds = [
+        group.sample(frac=sample_frac, random_state=42)
+        for _, group in df.groupby("strat_fold")
+    ]
+    df = pd.concat(sampled_folds)
+
+    y = np.array(
+        [[int(cls in labels) for cls in CLASSES] for labels in df["superclass"]],
+        dtype=np.float32,
+    )
+
+    with ThreadPoolExecutor(max_workers=16) as executor:
+        X = np.stack(list(executor.map(fetch_signal, df["filename_lr"])))
 
     # 85% train / 10% val / 5% test (split fold 10 in half)
-    f10 = np.where(df["strat_fold"].values == 10)[0]
-    half = len(f10) // 2
-    tr = df["strat_fold"].between(1, 8).values; tr[f10[:half]] = True
-    va = (df["strat_fold"] == 9).values
-    te = np.zeros(len(df), dtype=bool); te[f10[half:]] = True
-    X = (X - X[tr].mean((0, 2), keepdims=True)) / (X[tr].std((0, 2), keepdims=True) + 1e-6)
-    np.savez_compressed(out, X_train=X[tr], y_train=y[tr], X_val=X[va], y_val=y[va], X_test=X[te], y_test=y[te])
-    print(f"Saved {out} ({frac:.0%}) | Train: {X[tr].shape}, Val: {X[va].shape}, Test: {X[te].shape}")
+    fold_10_idx = np.where(df["strat_fold"].values == 10)[0]
+    half = len(fold_10_idx) // 2
+
+    train_mask = df["strat_fold"].between(1, 8).values
+    train_mask[fold_10_idx[:half]] = True
+    val_mask = df["strat_fold"].values == 9
+    test_mask = np.zeros(len(df), dtype=bool)
+    test_mask[fold_10_idx[half:]] = True
+
+    # Standardize each lead using training-set statistics only
+    mean = X[train_mask].mean(axis=(0, 2), keepdims=True)
+    std = X[train_mask].std(axis=(0, 2), keepdims=True) + 1e-6
+    X = (X - mean) / std
+
+    np.savez_compressed(
+        out_path,
+        X_train=X[train_mask],
+        y_train=y[train_mask],
+        X_val=X[val_mask],
+        y_val=y[val_mask],
+        X_test=X[test_mask],
+        y_test=y[test_mask],
+    )
+    print(
+        f"Saved {out_path} ({sample_frac:.0%}) | "
+        f"Train: {X[train_mask].shape}, Val: {X[val_mask].shape}, Test: {X[test_mask].shape}"
+    )
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ env/
 
 # Data & Artifacts
 data/
-results/
+results/*.pt
 *.pt
 *.pth
 *.npy
