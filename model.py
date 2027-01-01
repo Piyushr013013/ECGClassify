@@ -3,10 +3,10 @@ import torch.nn as nn
 
 
 class SimpleCNN1D(nn.Module):
-    def __init__(self, in_channels=12, num_classes=5):
+    def __init__(self, num_classes=5):
         super().__init__()
         self.features = nn.Sequential(
-            nn.Conv1d(in_channels, 32, kernel_size=7, padding=3),
+            nn.Conv1d(12, 32, kernel_size=7, padding=3),
             nn.BatchNorm1d(32),
             nn.ReLU(),
             nn.MaxPool1d(4),
@@ -14,16 +14,16 @@ class SimpleCNN1D(nn.Module):
             nn.BatchNorm1d(64),
             nn.ReLU(),
             nn.MaxPool1d(4),
-        )
-        self.classifier = nn.Sequential(
             nn.AdaptiveAvgPool1d(1),
-            nn.Flatten(),
-            nn.Dropout(0.3),
-            nn.Linear(64, num_classes),
         )
+        self.dropout = nn.Dropout(0.3)
+        self.classifier = nn.Linear(64, num_classes)
 
     def forward(self, x):
-        return self.classifier(self.features(x))
+        x = self.features(x)
+        x = torch.flatten(x, 1)
+        x = self.dropout(x)
+        return self.classifier(x)
 
 
 class ResBlock(nn.Module):
@@ -46,34 +46,31 @@ class ResBlock(nn.Module):
 
 
 class ResNet1D(nn.Module):
-    def __init__(self, in_channels=12, num_classes=5):
+    def __init__(self, num_classes=5):
         super().__init__()
-        self.stem = nn.Sequential(
-            nn.Conv1d(in_channels, 32, kernel_size=15, stride=2, padding=7),
+        self.features = nn.Sequential(
+            nn.Conv1d(12, 32, kernel_size=15, stride=2, padding=7),
             nn.BatchNorm1d(32),
             nn.ReLU(),
-        )
-        self.block1 = ResBlock(32, 64)
-        self.block2 = ResBlock(64, 128)
-        self.classifier = nn.Sequential(
+            ResBlock(32, 64),
+            ResBlock(64, 128),
             nn.AdaptiveAvgPool1d(1),
-            nn.Flatten(),
-            nn.Dropout(0.3),
-            nn.Linear(128, num_classes),
         )
+        self.dropout = nn.Dropout(0.3)
+        self.classifier = nn.Linear(128, num_classes)
 
     def forward(self, x):
-        x = self.stem(x)
-        x = self.block1(x)
-        x = self.block2(x)
+        x = self.features(x)
+        x = torch.flatten(x, 1)
+        x = self.dropout(x)
         return self.classifier(x)
 
 
 class CNNBiGRU(nn.Module):
-    def __init__(self, in_channels=12, num_classes=5):
+    def __init__(self, num_classes=5):
         super().__init__()
-        self.cnn = nn.Sequential(
-            nn.Conv1d(in_channels, 32, kernel_size=7, stride=2, padding=3),
+        self.features = nn.Sequential(
+            nn.Conv1d(12, 32, kernel_size=7, stride=2, padding=3),
             nn.ReLU(),
             nn.MaxPool1d(2),
             nn.Conv1d(32, 64, kernel_size=5, stride=2, padding=2),
@@ -81,22 +78,23 @@ class CNNBiGRU(nn.Module):
             nn.MaxPool1d(2),
         )
         self.gru = nn.GRU(64, 64, batch_first=True, bidirectional=True)
-        self.classifier = nn.Sequential(
-            nn.Dropout(0.3),
-            nn.Linear(128, num_classes),
-        )
+        self.dropout = nn.Dropout(0.3)
+        self.classifier = nn.Linear(128, num_classes)
 
     def forward(self, x):
-        features = self.cnn(x).transpose(1, 2)
-        seq_out, _ = self.gru(features)
-        return self.classifier(seq_out.mean(dim=1))
+        x = self.features(x)
+        x = x.transpose(1, 2)
+        x, _ = self.gru(x)
+        x = x.mean(dim=1)
+        x = self.dropout(x)
+        return self.classifier(x)
 
 
 class CNNTransformer(nn.Module):
-    def __init__(self, in_channels=12, num_classes=5):
+    def __init__(self, num_classes=5):
         super().__init__()
-        self.cnn = nn.Sequential(
-            nn.Conv1d(in_channels, 64, kernel_size=15, stride=4, padding=7),
+        self.features = nn.Sequential(
+            nn.Conv1d(12, 64, kernel_size=15, stride=4, padding=7),
             nn.BatchNorm1d(64),
             nn.ReLU(),
             nn.MaxPool1d(4),
@@ -110,16 +108,17 @@ class CNNTransformer(nn.Module):
             batch_first=True,
         )
         self.encoder = nn.TransformerEncoder(encoder_layer, num_layers=2)
-        self.classifier = nn.Sequential(
-            nn.Dropout(0.3),
-            nn.Linear(64, num_classes),
-        )
+        self.dropout = nn.Dropout(0.3)
+        self.classifier = nn.Linear(64, num_classes)
 
     def forward(self, x):
-        tokens = self.cnn(x).transpose(1, 2)
-        tokens = tokens + self.pos_embedding[:, : tokens.size(1)]
-        encoded = self.encoder(tokens)
-        return self.classifier(encoded.mean(dim=1))
+        x = self.features(x)
+        x = x.transpose(1, 2)
+        x = x + self.pos_embedding[:, : x.size(1)]
+        x = self.encoder(x)
+        x = x.mean(dim=1)
+        x = self.dropout(x)
+        return self.classifier(x)
 
 
 MODELS = {
